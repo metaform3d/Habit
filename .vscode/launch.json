@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Habit}",
+            "name": "Debug Habit",
+            "target": "Habit",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug Habit"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Habit}",
+            "name": "Release Habit",
+            "target": "Habit",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release Habit"
+        }
+    ]
+}
