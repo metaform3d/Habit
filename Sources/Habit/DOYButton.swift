@@ -20,7 +20,7 @@ final class DOYButton: Button {
         self.face = face
         self.index = index
         super.init(title: { String(face) }, style: .primary) { 
-            Habit.persist?.value.cycle(index)
+            Habit.model?.cycle(index)
         }
         padding = EdgeInsets(all: 0)
     }
@@ -55,7 +55,7 @@ final class DOYButton: Button {
         let t = theme
         let size = shapeSize
         let enabled = isEffectivelyEnabled
-        var fill = Palette.color(index: Habit.persist?.value[index] ?? 0)
+        var fill = Palette.color(index: Habit.model?[index] ?? 0)
         fill = fill.mixed(with: .black, isPressed ? 0.2 : isHovered ? 0.1 : 0)
         var text = t.onAccent
         if !enabled { fill = fill.opacity(0.45); text = text.opacity(0.5) }

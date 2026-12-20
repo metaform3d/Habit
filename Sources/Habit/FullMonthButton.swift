@@ -9,7 +9,7 @@ import Jynx
 /// display scale. A 1-pixel-tall texture would need mipmaps to do the same: with plain linear
 /// filtering, shrinking it samples only two texels per pixel, so gaps flicker in and out.
 @MainActor
-final class BarcodeButton: Button {
+final class FullMonthButton: Button {
     /// Gap between bands as a fraction of one day's width...
     static let gapFraction = 0.2
     /// ...but never wider than this, in points.
@@ -66,9 +66,9 @@ final class BarcodeButton: Button {
         // fringe does the anti-aliasing.
         let x0 = frame.x + Self.inset, y0 = frame.y + Self.inset
         let gap = min(Self.maxGap, pitch * Self.gapFraction)
-        let state = Habit.persist?.value
+        let model = Habit.model
         for d in 0..<count {
-            var color = Palette.color(index: state?[firstDay + d] ?? 0)
+            var color = Palette.color(index: model?[firstDay + d] ?? 0)
             if !enabled { color = color.opacity(0.45) }
             canvas.fillRect(x: x0 + Double(d) * pitch + gap / 2, y: y0,
                             width: pitch - gap, height: height, color: color)

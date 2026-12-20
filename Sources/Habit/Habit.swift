@@ -21,7 +21,15 @@ enum Palette {
 }
 
 struct State: Codable {
+    struct Goal: Codable {
+        var name: String
+        var description: String
+    }
+
     private var values: [Int] = []
+    var goal1 = Goal(name: "Green", description: "The green goal")
+    var goal2 = Goal(name: "Orange", description: "The orange goal")
+    var goal3 = Goal(name: "Blue", description: "The blue goal")
 
     subscript(index: Int) -> Int {
         get { 
@@ -39,14 +47,85 @@ struct State: Codable {
     mutating func reset() {
         values = []
     }
-
-    mutating func cycle(_ index: Int) {
-        let val = self[index]
-        self[index] = (val + 1) % (Palette.maxIndex + 1)
-    }
 }
 
 @MainActor @Observable
+final class Model {
+    private let persist: Persistent<State>
+    var counts: [3 of Int] = [0, 0, 0]
+    var runs: [3 of Int] = [0, 0, 0]
+
+    init(_ year: Int) {
+        self.persist = .init("\(year)", default: .init())
+        updateStats()
+    }
+
+    subscript(index: Int) -> Int {
+        get { persist.value[index] }
+        set { 
+            persist.value[index] = newValue 
+            updateStats()
+        }
+    }
+
+    func updateStats() {
+        counts = [0, 0, 0]
+        runs = [0, 0, 0]
+        var runIndex = -1
+        var runLength = 0
+        for i in (0 ..< 365) {
+            let idx = persist[i] - 1
+            guard idx >= 0 else {
+                if runIndex != -1 { print("runIndex reset") }
+                runIndex = -1
+                continue 
+            }
+            counts[idx] += 1
+            if idx == runIndex {
+                runLength += 1
+                print("  \(idx) \(runLength)")
+            } else {
+                runIndex = idx
+                runLength = 1
+                print("\(idx) start 1")
+            }
+            if runIndex == idx && runs[idx] < runLength {
+                runs[idx] = runLength
+            }
+        }
+    }
+
+    func stats(_ index: Int) -> String {
+        "\(counts[index]) (\(runs[index]))"
+    }
+
+    func cycle(_ index: Int) {
+        let val = self[index]
+        self[index] = (val + 1) % (Palette.maxIndex + 1)
+    }
+
+    func reset() {
+        persist.value.reset()
+    }
+
+    var goals: [3 of State.Goal] {
+        get { [persist.goal1, persist.goal2, persist.goal3] }
+        set {
+            func set(_ index: Int) -> State.Goal {
+                if newValue[index].name != "" {
+                    return newValue[index]
+                } else {
+                    return .init(name: "", description: "")
+                }
+            }
+            persist.goal1 = set(0)
+            persist.goal2 = set(1)
+            persist.goal3 = set(2)
+        }
+    }
+}
+
+@MainActor
 final class MonthLayout {
     let year: Int
     var month: Int = 0
@@ -88,7 +167,7 @@ final class Habit: App {
         frames: .onDemand
     )
 
-    static var persist: Persistent<State>?
+    static var model: Model?
 
     let monthLayout: MonthLayout
 
@@ -97,20 +176,24 @@ final class Habit: App {
         let days = Gregorian.daysInMonths(year: now.year)
         let jan1 = Gregorian.weekdayOfJanuary1(year: now.year)
 
-        Habit.persist = .init("\(now.year)", default: .init())
+        Habit.model = .init(now.year)
         self.monthLayout = .init(now.year)
 
         func array(compact: Bool) -> Node {
             var gridChildren: [Node] = []
             var doy = 1
-            for (index, (name, days)) in zip(MonthLayout.names, days).enumerated() {
-                gridChildren.append(Label(name))
+            for (index, days) in days.enumerated() {
+                let name = MonthLayout.names[index]
                 if compact {
-                    gridChildren.append(BarcodeButton(firstDay: doy, days: days) {
+                    gridChildren.append(Label(name))
+                    gridChildren.append(FullMonthButton(firstDay: doy, days: days) {
                         openMonth(index)
                     })
                     doy += days
                 } else {
+                    gridChildren.append(Button(name) {
+                        openMonth(index)
+                    })
                     var buttons: [Node] = []
                     for i in 1 ... days {
                         buttons.append(DOYButton(face: i, index: doy))
@@ -122,30 +205,27 @@ final class Habit: App {
             return Grid(columns: [.auto, compact ? .flex() : .auto], { gridChildren })
         }
 
-        func openMonth(_ month: Int) {
-            var dayOfWeek = jan1
-            var dayOfYear = 1
-            for i in 0 ..< month {
-                dayOfWeek = (dayOfWeek + days[i]) % 7
-                dayOfYear += days[i]
-            }
-            monthLayout.month = month
-            monthLayout.numDays = days[month]
-            monthLayout.weekday = dayOfWeek
-            monthLayout.doy0 = dayOfYear
-            context.showModalLayer("month", [.fade])
-        }
-
         let ui = UILayer(context: context, theme: .dark) {
             VStack(spacing: 8) {
                 HStack {
                     Label("\(now.year)").font(size: 22)
                     Spacer()
-                    Label("Information")
+                    HStack {
+                        Circle().fill(Palette.color(index: 1)).frame(width: 12, height: 12)
+                        Label { Habit.model?.stats(0) ?? "- (-)" }
+                        Rectangle().fill(\.border).frame(width: 2, height: 12)
+
+                        Circle().fill(Palette.color(index: 2)).frame(width: 12, height: 12)
+                        Label { Habit.model?.stats(1) ?? "- (-)" }
+                        Rectangle().fill(\.border).frame(width: 2, height: 12)
+
+                        Circle().fill(Palette.color(index: 3)).frame(width: 12, height: 12)
+                        Label { Habit.model?.stats(2) ?? "- (-)" }
+                    }.padding(15).border(\.border)
                     Spacer()
                     Button("Config") {}
                     Button("Reset") {
-                        Habit.persist?.value.reset()
+                        Habit.model?.reset()
                     }
                 }
                 SizeSelector {
@@ -154,6 +234,7 @@ final class Habit: App {
                 }
             }.padding(20)
         }
+        context.addLayer(ui)
 
         context.addModalLayer("month") { [monthLayout] in 
             UILayer(context: context, theme: .dark, opaque: false) {
@@ -173,6 +254,18 @@ final class Habit: App {
             } 
         }
 
-        context.addLayer(ui)
+        func openMonth(_ month: Int) {
+            var dayOfWeek = jan1
+            var dayOfYear = 1
+            for i in 0 ..< month {
+                dayOfWeek = (dayOfWeek + days[i]) % 7
+                dayOfYear += days[i]
+            }
+            monthLayout.month = month
+            monthLayout.numDays = days[month]
+            monthLayout.weekday = dayOfWeek
+            monthLayout.doy0 = dayOfYear
+            context.showModalLayer("month", [.fade, .blur])
+        }
     }
 }
