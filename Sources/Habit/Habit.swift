@@ -20,16 +20,9 @@ enum Palette {
     }
 }
 
-struct State: Codable {
-    struct Goal: Codable {
-        var name: String
-        var description: String
-    }
-
+@MainActor
+struct CalendarState: Codable {
     private var values: [Int] = []
-    var goal1 = Goal(name: "Green", description: "The green goal")
-    var goal2 = Goal(name: "Orange", description: "The orange goal")
-    var goal3 = Goal(name: "Blue", description: "The blue goal")
 
     subscript(index: Int) -> Int {
         get { 
@@ -44,47 +37,86 @@ struct State: Codable {
         }
     }
 
-    var goalCount: Int {
-        1 + (goal2.name.isEmpty ? 0 : 1) + (goal3.name.isEmpty ? 0 : 1)
-    }
-
     mutating func reset() {
         values = []
     }
 }
 
+@MainActor
+struct GoalState: Codable {
+    struct Goal: Codable {
+        var name: String
+        var description: String
+    }
+
+    var goalCount = 3
+    var goal1 = Goal(name: "Green", description: "The green goal")
+    var goal2 = Goal(name: "Orange", description: "The orange goal")
+    var goal3 = Goal(name: "Blue", description: "The blue goal")
+
+    subscript(index: Int) -> Goal {
+        get { 
+            switch index {
+            case 0: return goal1
+            case 1: return goal2
+            case 2: return goal3
+            default:
+                clientAPIUsageError("goal index out of range")
+                return goal1
+            }
+        }
+        set {
+            switch index {
+            case 0: goal1 = newValue
+            case 1: goal2 = newValue
+            case 2: goal3 = newValue
+            default:
+                clientAPIUsageError("goal index out of range")
+            }
+        }
+    }
+}
+
 @MainActor @Observable
 final class Model {
-    private let persist: Persistent<State>
+    private let calendar: Persistent<CalendarState>
+    let goals: Persistent<GoalState>
     var counts: [3 of Int] = [0, 0, 0]
     var runs: [3 of Int] = [0, 0, 0]
-    var doyToday: Int = -1
+    var total = 0
+    var doyToday: Int = 1
 
     init(_ year: Int) {
-        self.persist = .init("\(year)", default: .init())
+        self.calendar = .init("\(year)", default: .init())
+        self.goals = .init("goals", default: .init())
         updateStats()
     }
 
     subscript(index: Int) -> Int {
-        get { persist.value[index] }
+        get { calendar[index] }
         set { 
-            persist.value[index] = newValue 
+            calendar[index] = newValue 
             updateStats()
         }
     }
-
-    var goalCount: Int { persist.value.goalCount }
 
     func updateStats() {
         counts = [0, 0, 0]
         runs = [0, 0, 0]
         var runIndex = -1
         var runLength = 0
-        for i in (0 ..< 365) {
-            let idx = persist[i] - 1
+        total = 0
+        for i in (0 ... doyToday) {
+            let idx = calendar[i] - 1
+            if total != 0 {
+                total += 1
+            }
             guard idx >= 0 else {
                 runIndex = -1
                 continue 
+            }
+            if total == 0 {
+                total = 1
             }
             counts[idx] += 1
             if idx == runIndex {
@@ -100,12 +132,14 @@ final class Model {
     }
 
     func stats(_ index: Int) -> String {
-        "\(counts[index]) (\(runs[index]))"
+        guard total > 0 else { return "- (-)" }
+        let frac = Float(counts[index]) / Float(total)
+        return "\(frac.percent(decimals: 0)) (\(runs[index]))"
     }
 
     func cycle(_ index: Int) {
         let val = self[index]
-        self[index] = (val + 1) % (goalCount + 1)
+        self[index] = (val + 1) % (goals.goalCount + 1)
     }
 
     func isFuture(_ doy: Int) -> Bool {
@@ -113,23 +147,8 @@ final class Model {
     }
 
     func reset() {
-        persist.value.reset()
-    }
-
-    var goals: [3 of State.Goal] {
-        get { [persist.goal1, persist.goal2, persist.goal3] }
-        set {
-            func set(_ index: Int) -> State.Goal {
-                if newValue[index].name != "" {
-                    return newValue[index]
-                } else {
-                    return .init(name: "", description: "")
-                }
-            }
-            persist.goal1 = set(0)
-            persist.goal2 = set(1)
-            persist.goal3 = set(2)
-        }
+        calendar.reset()
+        updateStats()
     }
 }
 
@@ -194,6 +213,7 @@ final class Habit: App {
         for i in 1 ..< now.month {
             model.doyToday += days[i]
         }
+        model.updateStats()
 
         func array(compact: Bool) -> Node {
             var gridChildren: [Node] = []
@@ -223,17 +243,31 @@ final class Habit: App {
 
         func info() -> Node {
             var elts: [Node] = []
-            let n = model.goalCount
-            for i in 0 ..< n {
-                let color = Palette.color(index: i + 1)
-                elts.append(Circle().fill(color).frame(width: 12, height: 12))
-                elts.append(Label { model.goals[i].name }.foreground(color))
-                elts.append(Label { model.stats(i) })
-                if i < n - 1 {
-                    elts.append(Rectangle().fill(\.border).frame(width: 3, height: 18))
+            for i in 0 ..< 3 {
+                func hide() -> Bool {
+                    i >= model.goals.goalCount
                 }
+                if i != 0 {
+                    elts.append(
+                        Rectangle().fill(\.border).frame(width: 3, height: 22)
+                            .hidden(when: hide)
+                    )
+                }
+                let color = Palette.color(index: i + 1)
+                elts.append(
+                    Circle().fill(color).frame(width: 12, height: 12)
+                        .hidden(when: hide)
+                )
+                elts.append(
+                    Label { model.goals[i].name }.foreground(color)
+                        .hidden(when: hide)
+                )
+                elts.append(
+                    Label { model.stats(i) }
+                        .hidden(when: hide)
+                )
             }
-            return HStack(children: elts).padding(15).border(\.border)
+            return HStack(children: elts).padding(15).border(\.border).cornerRadius(10)
         }
 
         func buttons() -> Node {

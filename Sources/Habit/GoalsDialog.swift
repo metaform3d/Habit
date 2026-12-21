@@ -16,17 +16,16 @@ final class GoalsDraft {
             names[i] = goals[i].name
             descriptions[i] = goals[i].description
         }
-        count = model.goalCount
+        count = goals.goalCount
     }
 
     /// Writes the goals back to the model, emptying those past `count`.
     func save(to model: Model) {
-        var goals = model.goals
+        let goals = model.goals
+        goals.goalCount = count
         for i in 0..<3 {
-            goals[i] = i < count ? .init(name: trimmed(names[i]), description: trimmed(descriptions[i]))
-                                 : .init(name: "", description: "")
+            goals[i] = .init(name: trimmed(names[i]), description: trimmed(descriptions[i]))
         }
-        model.goals = goals
     }
 
     var isValid: Bool { (0..<count).allSatisfy { !trimmed(names[$0]).isEmpty } }
