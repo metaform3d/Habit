@@ -44,6 +44,10 @@ struct State: Codable {
         }
     }
 
+    var goalCount: Int {
+        1 + (goal2.name.isEmpty ? 0 : 1) + (goal3.name.isEmpty ? 0 : 1)
+    }
+
     mutating func reset() {
         values = []
     }
@@ -68,6 +72,8 @@ final class Model {
         }
     }
 
+    var goalCount: Int { persist.value.goalCount }
+
     func updateStats() {
         counts = [0, 0, 0]
         runs = [0, 0, 0]
@@ -76,18 +82,15 @@ final class Model {
         for i in (0 ..< 365) {
             let idx = persist[i] - 1
             guard idx >= 0 else {
-                if runIndex != -1 { print("runIndex reset") }
                 runIndex = -1
                 continue 
             }
             counts[idx] += 1
             if idx == runIndex {
                 runLength += 1
-                print("  \(idx) \(runLength)")
             } else {
                 runIndex = idx
                 runLength = 1
-                print("\(idx) start 1")
             }
             if runIndex == idx && runs[idx] < runLength {
                 runs[idx] = runLength
@@ -101,7 +104,7 @@ final class Model {
 
     func cycle(_ index: Int) {
         let val = self[index]
-        self[index] = (val + 1) % (Palette.maxIndex + 1)
+        self[index] = (val + 1) % (goalCount + 1)
     }
 
     func reset() {
@@ -170,6 +173,7 @@ final class Habit: App {
     static var model: Model?
 
     let monthLayout: MonthLayout
+    let goalsDialog: GoalsDialog
 
     init(context: AppContext) {
         let now = LocalDate.today()
@@ -178,6 +182,7 @@ final class Habit: App {
 
         Habit.model = .init(now.year)
         self.monthLayout = .init(now.year)
+        self.goalsDialog = .init(context: context)
 
         func array(compact: Bool) -> Node {
             var gridChildren: [Node] = []
@@ -205,25 +210,40 @@ final class Habit: App {
             return Grid(columns: [.auto, compact ? .flex() : .auto], { gridChildren })
         }
 
+        func info(large: Bool) -> Node {
+            guard let model = Habit.model else { return Spacer() }
+            var elts: [Node] = []
+            let n = model.goalCount
+            for i in 0 ..< n {
+                let color = Palette.color(index: i + 1)
+                if large {
+                    elts.append(Label { model.goals[i].name }.foreground(color))
+                } else {
+                    elts.append(Circle().fill(color).frame(width: 12, height: 12))
+                }
+                elts.append(Label { Habit.model?.stats(i) ?? "- (-)" })
+                if i < n - 1 {
+                    elts.append(Rectangle().fill(\.border).frame(width: 2, height: 12))
+                }
+            }
+            return HStack(children: elts).padding(15).border(\.border)
+        }
+
         let ui = UILayer(context: context, theme: .dark) {
             VStack(spacing: 8) {
                 HStack {
                     Label("\(now.year)").font(size: 22)
                     Spacer()
-                    HStack {
-                        Circle().fill(Palette.color(index: 1)).frame(width: 12, height: 12)
-                        Label { Habit.model?.stats(0) ?? "- (-)" }
-                        Rectangle().fill(\.border).frame(width: 2, height: 12)
-
-                        Circle().fill(Palette.color(index: 2)).frame(width: 12, height: 12)
-                        Label { Habit.model?.stats(1) ?? "- (-)" }
-                        Rectangle().fill(\.border).frame(width: 2, height: 12)
-
-                        Circle().fill(Palette.color(index: 3)).frame(width: 12, height: 12)
-                        Label { Habit.model?.stats(2) ?? "- (-)" }
-                    }.padding(15).border(\.border)
+                    SizeSelector {
+                        info(large: true)
+                        info(large: false)
+                    }
                     Spacer()
-                    Button("Config") {}
+                    Button("Config") {
+                        if let model = Habit.model {
+                            self.goalsDialog.show(model: model) 
+                        }
+                    }
                     Button("Reset") {
                         Habit.model?.reset()
                     }
@@ -234,6 +254,7 @@ final class Habit: App {
                 }
             }.padding(20)
         }
+        ui.autoScale = 0.8
         context.addLayer(ui)
 
         context.addModalLayer("month") { [monthLayout] in 
