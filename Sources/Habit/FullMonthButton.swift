@@ -48,7 +48,7 @@ final class FullMonthButton: Button {
         let enabled = isEffectivelyEnabled
         let width = frame.width - 2 * Self.inset, height = frame.height - 2 * Self.inset
         let count = min(days, Self.slots)
-        guard width > 0, height > 0, count > 0 else { return }
+        guard width > 0, height > 0, count > 0, let model = Habit.model else { return }
 
         // Every bar has `slots` slots so days line up from bar to bar; a shorter month's bar
         // (background and outline too) stops after its last day.
@@ -66,10 +66,10 @@ final class FullMonthButton: Button {
         // fringe does the anti-aliasing.
         let x0 = frame.x + Self.inset, y0 = frame.y + Self.inset
         let gap = min(Self.maxGap, pitch * Self.gapFraction)
-        let model = Habit.model
         for d in 0..<count {
-            var color = Palette.color(index: model?[firstDay + d] ?? 0)
-            if !enabled { color = color.opacity(0.45) }
+            let doy = firstDay + d
+            var color = Palette.color(index: model[doy])
+            if model.isFuture(doy) { color = color.opacity(0.45) }
             canvas.fillRect(x: x0 + Double(d) * pitch + gap / 2, y: y0,
                             width: pitch - gap, height: height, color: color)
         }

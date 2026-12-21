@@ -58,6 +58,7 @@ final class Model {
     private let persist: Persistent<State>
     var counts: [3 of Int] = [0, 0, 0]
     var runs: [3 of Int] = [0, 0, 0]
+    var doyToday: Int = -1
 
     init(_ year: Int) {
         self.persist = .init("\(year)", default: .init())
@@ -105,6 +106,10 @@ final class Model {
     func cycle(_ index: Int) {
         let val = self[index]
         self[index] = (val + 1) % (goalCount + 1)
+    }
+
+    func isFuture(_ doy: Int) -> Bool {
+        doy > doyToday
     }
 
     func reset() {
@@ -180,9 +185,15 @@ final class Habit: App {
         let days = Gregorian.daysInMonths(year: now.year)
         let jan1 = Gregorian.weekdayOfJanuary1(year: now.year)
 
-        Habit.model = .init(now.year)
+        let model = Model(now.year)
+        Habit.model = model
         self.monthLayout = .init(now.year)
         self.goalsDialog = .init(context: context)
+
+        model.doyToday = now.day
+        for i in 1 ..< now.month {
+            model.doyToday += days[i]
+        }
 
         func array(compact: Bool) -> Node {
             var gridChildren: [Node] = []
@@ -210,42 +221,49 @@ final class Habit: App {
             return Grid(columns: [.auto, compact ? .flex() : .auto], { gridChildren })
         }
 
-        func info(large: Bool) -> Node {
-            guard let model = Habit.model else { return Spacer() }
+        func info() -> Node {
             var elts: [Node] = []
             let n = model.goalCount
             for i in 0 ..< n {
                 let color = Palette.color(index: i + 1)
-                if large {
-                    elts.append(Label { model.goals[i].name }.foreground(color))
-                } else {
-                    elts.append(Circle().fill(color).frame(width: 12, height: 12))
-                }
-                elts.append(Label { Habit.model?.stats(i) ?? "- (-)" })
+                elts.append(Circle().fill(color).frame(width: 12, height: 12))
+                elts.append(Label { model.goals[i].name }.foreground(color))
+                elts.append(Label { model.stats(i) })
                 if i < n - 1 {
-                    elts.append(Rectangle().fill(\.border).frame(width: 2, height: 12))
+                    elts.append(Rectangle().fill(\.border).frame(width: 3, height: 18))
                 }
             }
             return HStack(children: elts).padding(15).border(\.border)
         }
 
+        func buttons() -> Node {
+            HStack {
+                Button("Config") {
+                    self.goalsDialog.show(model: model) 
+                }
+                Button("Reset") {
+                    model.reset()
+                }
+            }
+        }
+
         let ui = UILayer(context: context, theme: .dark) {
             VStack(spacing: 8) {
-                HStack {
-                    Label("\(now.year)").font(size: 22)
-                    Spacer()
-                    SizeSelector {
-                        info(large: true)
-                        info(large: false)
+                SizeSelector {
+                    HStack {
+                        Label("\(now.year)").font(size: 22)
+                        Spacer()
+                        info()
+                        Spacer()
+                        buttons()
                     }
-                    Spacer()
-                    Button("Config") {
-                        if let model = Habit.model {
-                            self.goalsDialog.show(model: model) 
+                    VStack {
+                        HStack {
+                            Label("\(now.year)").font(size: 22)
+                            Spacer()
+                            buttons()
                         }
-                    }
-                    Button("Reset") {
-                        Habit.model?.reset()
+                        info().align(.center)
                     }
                 }
                 SizeSelector {

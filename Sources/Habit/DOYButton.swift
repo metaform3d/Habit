@@ -22,6 +22,9 @@ final class DOYButton: Button {
         super.init(title: { String(face) }, style: .primary) { 
             Habit.model?.cycle(index)
         }
+        if (Habit.model?.doyToday ?? 1000) < index {
+            self.disabled(when: { true })
+        }
         padding = EdgeInsets(all: 0)
     }
 
