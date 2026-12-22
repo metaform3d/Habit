@@ -276,7 +276,11 @@ final class Habit: App {
                     self.goalsDialog.show(model: model) 
                 }
                 Button("Reset") {
-                    model.reset()
+                    context.showModalLayer("reset", [.fade, .blur]) { result in
+                        if result == .ok {
+                            model.reset()
+                        }
+                    }
                 }
             }
         }
@@ -326,7 +330,6 @@ final class Habit: App {
                 }.padding(16)
             } 
         }
-
         func openMonth(_ month: Int) {
             var dayOfWeek = jan1
             var dayOfYear = 1
@@ -340,5 +343,17 @@ final class Habit: App {
             monthLayout.doy0 = dayOfYear
             context.showModalLayer("month", [.fade, .blur])
         }
+
+        let confirm = UILayer(context: context, theme: .dark, opaque: false) {
+            VStack(alignment: .center, justify: .center) {
+                VStack(spacing: 14) {
+                    Label("Clear all marked days?").font(size: 18)
+                    Label("Change cannot be undone.").wrap().foreground(\.mutedText)
+                    HStack { Spacer(); DismissButtons() }
+                }
+                .padding(20).frame(width: 300).background(\.surface, cornerRadius: 12).border(\.border)
+            }.padding(16)
+        }
+        context.addModalLayer("reset", confirm)
     }
 }
