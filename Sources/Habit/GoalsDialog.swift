@@ -55,12 +55,17 @@ struct GoalsDialog {
                             Choice([("1", 1), ("2", 2), ("3", 3)], selection: Binding(draft, \.count))
                         }
                         for i in 0..<3 {
-                            HStack(spacing: 10) {
-                                Circle().fill(Palette.color(index: i + 1)).frame(width: 12, height: 12)
-                                TextField(text: Binding(get: { draft.names[i] }, set: { draft.names[i] = $0 }),
-                                          placeholder: "Name").flex(1)
-                                TextField(text: Binding(get: { draft.descriptions[i] }, set: { draft.descriptions[i] = $0 }),
-                                          placeholder: "Description").flex(2)
+                            VStack(spacing: 6) {
+                                HStack(spacing: 10) {
+                                    Circle().fill(Palette.color(index: i + 1)).frame(width: 12, height: 12)
+                                    TextField(text: Binding(get: { draft.names[i] }, set: { draft.names[i] = $0 }),
+                                              placeholder: "Name").flex(1)
+                                }
+                                HStack {
+                                    TextField(text: Binding(get: { draft.descriptions[i] }, set: { draft.descriptions[i] = $0 }),
+                                              placeholder: "Description").flex(1)
+                                }
+                                .padding(EdgeInsets(top: 0, left: 22, bottom: 0, right: 0))  // under the name
                             }
                             .disabled(when: { i >= draft.count })
                         }

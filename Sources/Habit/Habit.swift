@@ -20,25 +20,48 @@ enum Palette {
     }
 }
 
-@MainActor
-struct CalendarState: Codable {
-    private var values: [Int] = []
+/// One day's mark. Each day is an object of its own, so changing one redraws only what shows it.
+@MainActor @Observable
+final class Day {
+    /// 0 for none, or a goal from 1.
+    var mark = 0
+}
 
-    subscript(index: Int) -> Int {
-        get { 
-            guard index < values.count else { return 0 }
-            return values[index]
-        }
+/// The marks of a year's days. Saved as a list of marks by day of the year, where the first is unused.
+@MainActor
+final class CalendarState: Codable {
+    /// 1 January is first. There are always enough for a leap year.
+    private let days = (1 ... 366).map { _ in Day() }
+
+    init() {}
+
+    /// The mark of a day, counted from 1.
+    subscript(doy: Int) -> Int {
+        get { days[doy - 1].mark }
         set {
-            while values.count <= index {
-                values.append(0)
-            }
-            values[index] = newValue
+            assert((0 ... Palette.maxIndex).contains(newValue), "there is no goal \(newValue)")
+            days[doy - 1].mark = newValue
         }
     }
 
-    mutating func reset() {
-        values = []
+    func reset() {
+        for day in days where day.mark != 0 { day.mark = 0 }
+    }
+
+    private enum CodingKeys: CodingKey { case values }
+
+    init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self).decode([Int].self, forKey: .values)
+        assert(values.count <= days.count + 1, "more days saved than there are in a year")
+        for (day, mark) in zip(days, values.dropFirst()) { day.mark = mark }
+    }
+
+    /// Reads every day, which is how `Persistent` notices when one changes.
+    func encode(to encoder: any Encoder) throws {
+        var values = [0] + days.map(\.mark)
+        while values.last == 0 { values.removeLast() }
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(values, forKey: .values)
     }
 }
 
@@ -84,13 +107,24 @@ final class Model {
     var counts: [3 of Int] = [0, 0, 0]
     var runs: [3 of Int] = [0, 0, 0]
     var total = 0
-    var doyToday: Int = 1
+    /// Days in each month, January first.
+    let monthLengths: [Int]
+    /// Today's day of the year, from 1.
+    private(set) var doyToday = 1
 
-    init(_ year: Int) {
+    init(today: LocalDate) {
+        let year = today.year
+        self.monthLengths = Gregorian.daysInMonths(year: year)
         self.calendar = .init("\(year)", default: .init())
         self.goals = .init("goals", default: .init())
+        doyToday = firstDay(ofMonth: today.month - 1) + today.day - 1
+        assert(firstDay(ofMonth: 12) == Gregorian.daysInYear(year) + 1)
+        assert((firstDay(ofMonth: today.month - 1) ..< firstDay(ofMonth: today.month)).contains(doyToday))
         updateStats()
     }
+
+    /// The day of the year that a month starts on. January is month 0.
+    func firstDay(ofMonth month: Int) -> Int { monthLengths[..<month].reduce(1, +) }
 
     subscript(index: Int) -> Int {
         get { calendar[index] }
@@ -101,34 +135,27 @@ final class Model {
     }
 
     func updateStats() {
-        counts = [0, 0, 0]
-        runs = [0, 0, 0]
+        var counts: [3 of Int] = [0, 0, 0]
+        var runs: [3 of Int] = [0, 0, 0]
         var runIndex = -1
         var runLength = 0
-        total = 0
-        for i in (0 ... doyToday) {
-            let idx = calendar[i] - 1
-            if total != 0 {
-                total += 1
-            }
+        var total = 0  // days since the first marked one
+        for doy in 1 ... doyToday {
+            let idx = calendar[doy] - 1
+            if total != 0 || idx >= 0 { total += 1 }
             guard idx >= 0 else {
                 runIndex = -1
-                continue 
-            }
-            if total == 0 {
-                total = 1
+                continue
             }
             counts[idx] += 1
-            if idx == runIndex {
-                runLength += 1
-            } else {
-                runIndex = idx
-                runLength = 1
-            }
-            if runIndex == idx && runs[idx] < runLength {
-                runs[idx] = runLength
-            }
+            runLength = idx == runIndex ? runLength + 1 : 1
+            runIndex = idx
+            runs[idx] = max(runs[idx], runLength)
         }
+        assert(counts[0] + counts[1] + counts[2] <= total && total <= doyToday)
+        self.counts = counts
+        self.runs = runs
+        self.total = total
     }
 
     func stats(_ index: Int) -> String {
@@ -201,19 +228,13 @@ final class Habit: App {
 
     init(context: AppContext) {
         let now = LocalDate.today()
-        let days = Gregorian.daysInMonths(year: now.year)
         let jan1 = Gregorian.weekdayOfJanuary1(year: now.year)
 
-        let model = Model(now.year)
+        let model = Model(today: now)
+        let days = model.monthLengths
         Habit.model = model
         self.monthLayout = .init(now.year)
         self.goalsDialog = .init(context: context)
-
-        model.doyToday = now.day
-        for i in 1 ..< now.month {
-            model.doyToday += days[i]
-        }
-        model.updateStats()
 
         func array(compact: Bool) -> Node {
             var gridChildren: [Node] = []
@@ -331,15 +352,10 @@ final class Habit: App {
             } 
         }
         func openMonth(_ month: Int) {
-            var dayOfWeek = jan1
-            var dayOfYear = 1
-            for i in 0 ..< month {
-                dayOfWeek = (dayOfWeek + days[i]) % 7
-                dayOfYear += days[i]
-            }
+            let dayOfYear = model.firstDay(ofMonth: month)
             monthLayout.month = month
             monthLayout.numDays = days[month]
-            monthLayout.weekday = dayOfWeek
+            monthLayout.weekday = (jan1 + dayOfYear - 1) % 7
             monthLayout.doy0 = dayOfYear
             context.showModalLayer("month", [.fade, .blur])
         }
