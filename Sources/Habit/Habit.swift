@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 
 /// A year in which to mark each day with the goal that was reached. A wide window shows a button
 /// for every day; a narrow one shows a bar for every month, which opens as a calendar page.

@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 import Observation
 
 /// The goals being edited in the config dialog: a copy of the model's, written back on OK.

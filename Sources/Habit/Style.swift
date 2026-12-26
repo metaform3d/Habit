@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 
 enum Palette {
     static let orange = Color(hex: 0xF0B018)

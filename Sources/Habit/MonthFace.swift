@@ -1,5 +1,5 @@
 import Jynx
-import JynxUI2
+import JynxUI
 
 /// One button standing for a whole month: a "bar code" with a band of colour for each day,
 /// separated by narrow gaps. It takes all the width there is.
