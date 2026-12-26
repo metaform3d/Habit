@@ -1,4 +1,5 @@
 import Jynx
+import JynxUI2
 import Observation
 
 /// The goals being edited in the config dialog: a copy of the model's, written back on OK.
@@ -30,57 +31,32 @@ final class GoalsDraft {
 
     var isValid: Bool { (0..<count).allSatisfy { !trimmed(names[$0]).isEmpty } }
 
+    /// Whether a goal is one of the `count`. They are counted from 0.
+    subscript(isUsed goal: Int) -> Bool { goal < count }
+
     private func trimmed(_ s: String) -> String {
         String(s.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
     }
 }
 
-@MainActor
-struct GoalsDialog {
-    static let name = "goals"
-
-    let context: AppContext
-    let draft = GoalsDraft()
-
-    init(context: AppContext) {
-        self.context = context
-        context.addModalLayer(GoalsDialog.name) { [context, draft] in
-            UILayer(context: context, theme: .dark, opaque: false) {
-                VStack(alignment: .center, justify: .center) {
-                    VStack(spacing: 14) {
-                        HStack {
-                            Label("Goals").font(size: 18)
-                            Spacer()
-                            Label("How many").foreground(\.mutedText)
-                            Choice([("1", 1), ("2", 2), ("3", 3)], selection: Binding(draft, \.count))
-                        }
-                        for i in 0..<3 {
-                            VStack(spacing: 6) {
-                                HStack(spacing: 10) {
-                                    Circle().fill(Palette.color(index: i + 1)).frame(width: 12, height: 12)
-                                    TextField(text: Binding(get: { draft.names[i] }, set: { draft.names[i] = $0 }),
-                                              placeholder: "Name").flex(1)
-                                }
-                                HStack {
-                                    TextField(text: Binding(get: { draft.descriptions[i] }, set: { draft.descriptions[i] = $0 }),
-                                              placeholder: "Description").flex(1)
-                                }
-                                .padding(EdgeInsets(top: 0, left: 22, bottom: 0, right: 0))  // under the name
-                            }
-                            .disabled(when: { i >= draft.count })
-                        }
-                        HStack { Spacer(); DismissButtons().okDisabled(when: { !draft.isValid }) }
-                    }
-                    .padding(20).frame(width: 520).background(\.surface, cornerRadius: 12).border(\.border)
-                }.padding(16)
-            }
+extension UIElement<GoalsDraft> {
+    /// How many goals there are, and their names and descriptions.
+    static func goals() -> UIElement {
+        var goals: [UIElement] = []
+        for goal in 0 ..< Palette.maxIndex {
+            goals.append(.vStack(.goalFields, [
+                .hStack(.goalName, [.empty.tag(.goal(goal), .dot), .textField(\.names[goal], placeholder: "Name")]),
+                .hStack(.goalDescription, [.textField(\.descriptions[goal], placeholder: "Description")]),
+            ]).enable(\.[isUsed: goal]))
         }
-    }
-
-    func show(model: Model) {
-        draft.load(from: model)
-        context.showModalLayer(GoalsDialog.name, [.fade, .blur]) { result in
-            if result == .ok { draft.save(to: model) }
-        }
+        return .vStack(.sections, [
+            .hStack([
+                .text("Goals", .heading), .hSpacer(),
+                .text("How many", .info),
+                .choice([("1", 1), ("2", 2), ("3", 3)], selection: \.count),
+            ]),
+            .vStack(.sections, goals),
+            .hStack(.answers, [.dismiss(.cancel), .dismiss(.ok).enable(\.isValid)]).hAlign(.end),
+        ])
     }
 }

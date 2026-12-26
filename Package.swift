@@ -16,6 +16,7 @@ let package = Package(
             name: "Habit",
             dependencies: [
                 .product(name: "Jynx", package: "Jynx"),
+                .product(name: "JynxUI2", package: "Jynx"),
                 .product(name: "LCommon", package: "LCommon"),
             ],
             swiftSettings: [
