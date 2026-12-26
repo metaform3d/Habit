@@ -286,7 +286,7 @@ final class Habit: App {
         }
 
         let ui = UILayer(context: context, theme: .dark) {
-            VStack(spacing: 8) {
+            VStack(spacing: 8, alignment: .center) {
                 SizeSelector {
                     HStack {
                         Label("\(now.year)").font(size: 22)
