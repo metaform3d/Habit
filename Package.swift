@@ -6,12 +6,13 @@ let package = Package(
     dependencies: [
         .package(name: "Jynx", path: "../Jynx"),
         .package(name: "LCommon", path: "../LCommon"),
-        // Not used in code: it provides the `swift package js` plugin that Scripts/run-web.sh
+        // Not used in code: it provides the `swift package js` plugin that `jynx web`
         // needs (SwiftPM only offers command plugins of direct dependencies). Keep the version
         // in step with Jynx's Package.swift.
         .package(url: "https://github.com/swiftwasm/JavaScriptKit", exact: "0.65.0"),
     ],
     targets: [
+    	// vercel: habit-forming-jynx
         .executableTarget(
             name: "Habit",
             dependencies: [
@@ -19,6 +20,7 @@ let package = Package(
                 .product(name: "JynxUI", package: "Jynx"),
                 .product(name: "LCommon", package: "LCommon"),
             ],
+            exclude: ["Assets"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
             ],
